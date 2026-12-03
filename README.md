@@ -9,6 +9,12 @@
 ### Connect to cassandra server
 
 ## Python setup
+
+### Set up the virtual env
+```python3 -m venv venv```
+```source venv/bin/activate```
+
+###  Install the cassandra driver
 ```pip install requirements.txt```
 
 
