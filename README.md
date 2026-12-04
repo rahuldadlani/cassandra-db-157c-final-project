@@ -64,6 +64,25 @@ Rerunning is safe. Users are merged by username (their passwords get regenerated
 ### Check it
 ```docker exec -it neo4j-final-proj cypher-shell -u neo4j -p password123 "MATCH (u:User)-[:FOLLOWS]->(v) RETURN u.username, u.bio, v.username LIMIT 5;"```
 
+## Using the CLI
+```python cli.py```
+
+Log in with any seeded user. Every seeded user's password is `password123`, for example:
+- Username: `User_114985346359714431656`
+- Password: `password123`
+
+Passwords are stored as salted PBKDF2 hashes (`pbkdf2_sha256$<iterations>$<salt>$<hash>`), never plaintext. Use `hash_password()` / `verify_password()` in `db.py`.
+
+After logging in you get a numbered menu. To add a menu item:
+1. Write the query in a `.cypher` file under `cypher-queries/`, using params like `$username`
+2. Write a function `def my_feature(session, username):` in `cli.py` that calls `run_cypher_file(session, path, username=username)` and prints the rows (there's a commented example in `cli.py`)
+3. Add `('My feature', my_feature)` to the `MENU` list
+
+## Code layout
+- `db.py`: Neo4j connection, `.cypher` file helpers, password hashing (shared)
+- `main.py`: loads the gplus dataset into Neo4j
+- `cli.py`: interactive login + menu
+
 ### Optional overrides (environment variables)
 - `NEO4J_URI` (default `bolt://localhost:7687`)
 - `NEO4J_USER` (default `neo4j`)

@@ -1,22 +1,16 @@
 import argparse
-import hashlib
 import os
-import secrets
 import sys
 import time
 from pathlib import Path
 
-from neo4j import GraphDatabase
-from neo4j.exceptions import ServiceUnavailable
+from db import BASE_DIR, QUERIES_DIR, connect, hash_password, run_cypher_file, write_batch
 
-BASE_DIR = Path(__file__).resolve().parent
-QUERIES_DIR = BASE_DIR / 'cypher-queries'
 GPLUS_DIR = Path(os.environ.get('GPLUS_DIR', BASE_DIR / 'archive' / 'gplus' / 'gplus'))
 GPLUS_EDGES = Path(os.environ.get('GPLUS_EDGES', BASE_DIR / 'archive' / 'gplus_combined.txt'))
 
-NEO4J_URI = os.environ.get('NEO4J_URI', 'bolt://localhost:7687')
-NEO4J_USER = os.environ.get('NEO4J_USER', 'neo4j')
-NEO4J_PASSWORD = os.environ.get('NEO4J_PASSWORD', 'password123')
+# Every seeded user gets this password (stored hashed), so anyone can log in via cli.py
+DEFAULT_PASSWORD = 'password123'
 
 USER_BATCH = 5_000
 EDGE_BATCH = 10_000
@@ -29,22 +23,6 @@ BIO_FIELDS = [
     ('university', 'Studied at {}.'),
     ('place', 'Lives in {}.'),
 ]
-
-
-# ---------- cypher file helpers ----------
-
-def read_cypher_file(filepath):
-    with open(filepath, 'r', encoding='utf-8') as f:
-        return f.read().strip().rstrip(';')
-
-
-def run_cypher_file(session, filepath, **params):
-    return list(session.run(read_cypher_file(filepath), **params))
-
-
-def write_batch(session, filepath, rows):
-    query = read_cypher_file(filepath)
-    session.execute_write(lambda tx: tx.run(query, rows=rows).consume())
 
 
 def test_query(session):
@@ -128,7 +106,7 @@ def make_user_row(node_id, node_features):
         'name': node_id,
         'username': username_for(node_id),
         'email': f'{node_id}@example.com',
-        'password': hashlib.sha256(secrets.token_bytes(16)).hexdigest(),
+        'password': hash_password(DEFAULT_PASSWORD),
         'bio': build_bio(node_features),
     }
 
@@ -212,22 +190,6 @@ def populate_db(session, reload=False):
     print(f'Found {len(features)} unique users. Inserting...')
     load_users(session, features)
     load_follows(session, list(features))
-
-
-def connect(retries=10, delay=5):
-    # notifications off: otherwise a fresh DB warns that the FOLLOWS type doesn't exist yet
-    driver = GraphDatabase.driver(NEO4J_URI, auth=(NEO4J_USER, NEO4J_PASSWORD),
-                                  notifications_min_severity='OFF')
-    for attempt in range(1, retries + 1):
-        try:
-            driver.verify_connectivity()
-            return driver
-        except ServiceUnavailable:
-            if attempt == retries:
-                driver.close()
-                raise
-            print(f'Waiting for Neo4j at {NEO4J_URI} (attempt {attempt}/{retries})...')
-            time.sleep(delay)
 
 
 def main():
