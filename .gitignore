@@ -1,1 +1,5 @@
 venv
+archive/
+archive.zip
+.DS_Store
+__pycache__/

@@ -3,3 +3,4 @@ click==8.5.1
 Deprecated==3.0.1
 geomet==1.1.0
 wrapt==2.5.2
+sqlparse==0.6.1
