@@ -1,24 +1,29 @@
 # Overview
-Cassandra runs on a docker container and the python file runs locally
+Neo4j runs in a Docker container and the Python file runs locally.
 
-Docker is port forwarding 9042 to the container's port 9042 on localhost
+Docker forwards localhost ports 7687 (Bolt, used by the Python driver) and 7474 (Neo4j Browser UI) to the container.
 
 # Instructions
-Write all of your queries in .cql files in the ./cassandra-queries directory
+Write all of your queries in .cypher files in the ./cypher-queries directory
 
-One cql query per function. One query per cql file
+One cypher query per function. One query per cypher file
 
-You can execute files using the `execute_cql_file()` function
+You can run files using the `run_cypher_file()` function (or `write_batch()` for `UNWIND $rows` inserts)
 
 # Setup
-## Cassandra setup
-### Install Cassandra docker container (skip if you did assignment 4)
-```docker pull cassandra:5.0```
+## Neo4j setup
+### Pull the Neo4j image
+```docker pull neo4j:5.26```
 
-### Run a new container (NOTE: use a diff name for the container than in the assignment to get a fresh container. I changed cnode to cass-final-proj)
-```docker run -d -p 9042:9042 --name cass-final-proj cassandra:5.0```
+### Run a new container
+```docker run -d --name neo4j-final-proj -p 7474:7474 -p 7687:7687 -e NEO4J_AUTH=neo4j/password123 -e NEO4J_server_memory_heap_max__size=2G -e NEO4J_server_memory_pagecache_size=1G neo4j:5.26```
 
-### Connect to cassandra server
+### Wait until it's up (look for `Started.`, then Ctrl-C)
+```docker logs -f neo4j-final-proj```
+
+The browser UI is at http://localhost:7474 (user `neo4j`, password `password123`).
+
+After a reboot / Docker restart, just run `docker start neo4j-final-proj`. The data is kept in the container.
 
 ## Python setup
 
@@ -30,7 +35,7 @@ You can execute files using the `execute_cql_file()` function
 ```pip install -r requirements.txt```
 
 ## Data setup
-The Python loader reads the dataset from your local disk and sends inserts to Cassandra over port 9042, so the data does **not** need to be copied into the container. `archive/` and `archive.zip` are gitignored (they're ~860MB), so each teammate downloads them separately.
+The Python loader reads the dataset from your local disk and sends it to Neo4j over port 7687, so the data does **not** need to be copied into the container. `archive/` and `archive.zip` are gitignored (they're ~860MB), so each teammate downloads them separately.
 
 ### Download data from here (save `archive.zip` in the repo root)
 https://www.kaggle.com/datasets/pypiahmad/social-circles?resource=download
@@ -38,33 +43,30 @@ https://www.kaggle.com/datasets/pypiahmad/social-circles?resource=download
 ### Unzip into ./archive
 ```python3 -m zipfile -e archive.zip archive/```
 
-You should now have `archive/gplus/gplus/*.feat`, `*.featnames`, etc. You can delete `archive/facebook*` and `archive/twitter*` if you want.
+You should now have `archive/gplus/gplus/*.feat`, `*.featnames`, etc. and `archive/gplus_combined.txt`. You can delete `archive/facebook*` and `archive/twitter*` if you want.
 
 ## Load the data
-### Start Cassandra and wait until it's up (status shows `UN`)
-```docker start cass-final-proj```
-
-```docker exec cass-final-proj nodetool status```
-
-### Create the keyspace/table and load the gplus users
 ```python main.py```
 
-This creates keyspace `users` and table `users`, then inserts one row per gplus node:
-- `name`: the node id
-- `username`: `User_<node id>`
-- `email`: `<node id>@example.com`
-- `password`: a random sha256 hex string
-- `bio`: built from the user's institution, university and place, or null if none are set
+This creates a uniqueness constraint on `User.username`, then loads:
+- One `:User` node per gplus node (~107k), with properties:
+  - `name`: the node id
+  - `username`: `User_<node id>`
+  - `email`: `<node id>@example.com`
+  - `password`: a random sha256 hex string
+  - `bio`: built from the user's institution, university and place, or null if none are set
+- `(:User)-[:FOLLOWS]->(:User)` relationships from `gplus_combined.txt`, deduplicated (~13.7M). **This takes several minutes.**
 
-Rerunning is safe because inserts overwrite rows with the same username, but passwords are regenerated.
+Rerunning is safe. Users are merged by username (their passwords get regenerated), and FOLLOWS are skipped if any already exist. To wipe the graph and load everything from scratch:
+
+```python main.py --reload```
 
 ### Check it
-```docker exec -it cass-final-proj cqlsh -e "SELECT * FROM users.users LIMIT 5;"```
+```docker exec -it neo4j-final-proj cypher-shell -u neo4j -p password123 "MATCH (u:User)-[:FOLLOWS]->(v) RETURN u.username, u.bio, v.username LIMIT 5;"```
 
 ### Optional overrides (environment variables)
-- `CASSANDRA_HOST` (default `127.0.0.1`)
-- `CASSANDRA_PORT` (default `9042`)
+- `NEO4J_URI` (default `bolt://localhost:7687`)
+- `NEO4J_USER` (default `neo4j`)
+- `NEO4J_PASSWORD` (default `password123`)
 - `GPLUS_DIR` (default `./archive/gplus/gplus`)
-
-
-
+- `GPLUS_EDGES` (default `./archive/gplus_combined.txt`)
