@@ -46,6 +46,17 @@ def login(session):
 #     for row in rows:
 #         print(row['some_field'])
 
+def view_profile(session, username):
+    rows = run_cypher_file(session, QUERIES_DIR / 'queries' / 'view-profile.cypher', username=username) 
+    for row in rows:
+        print()
+        print(f'name: {row.get('name')}')
+        print(f'username: {row.get('username')}')
+        print(f'email: {row.get('email')}')
+        if row.get('bio'):
+            print(f'bio: {row.get('bio')}')
+
+
 def logout(session, username):
     raise Logout
 
@@ -56,6 +67,7 @@ def quit_app(session, username):
 
 MENU = [
     # ('My feature', my_feature),
+    ('View Profile', view_profile),
     ('Log out', logout),
     ('Quit', quit_app),
 ]

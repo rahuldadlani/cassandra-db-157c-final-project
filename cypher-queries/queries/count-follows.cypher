@@ -1,1 +1,2 @@
-MATCH ()-[r:FOLLOWS]->() RETURN count(r) AS n
+MATCH ()-[r:FOLLOWS]->()
+RETURN count(r) AS n
