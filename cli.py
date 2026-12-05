@@ -4,7 +4,9 @@ Run:  python cli.py
 """
 from getpass import getpass
 
-from db import QUERIES_DIR, connect, run_cypher_file, verify_password
+from neo4j.exceptions import ConstraintError
+
+from db import QUERIES_DIR, connect, hash_password, read_cypher_file, run_cypher_file, verify_password
 
 
 class Logout(Exception):
@@ -15,23 +17,91 @@ class Quit(Exception):
     pass
 
 
-# ---------- auth ----------
+def pick(menu, header):
+    """Show a numbered menu of (label, function) pairs and return the chosen function."""
+    while True:
+        print(f'\n--- {header} ---')
+        for i, (label, _) in enumerate(menu, start=1):
+            print(f'{i}. {label}')
+        choice = input('> ').strip()
+        if choice.isdigit() and 1 <= int(choice) <= len(menu):
+            return menu[int(choice) - 1][1]
+        print('Pick a number from the menu.')
+
+
+# ---------- auth (before login) ----------
+# Each start-menu action takes (session) and returns a username to log in as, or None.
 
 def login(session):
-    """Prompt until a valid username/password is entered. Returns the username."""
-    print("Log in (enter 'q' as the username to quit)")
-    while True:
-        username = input('Username: ').strip()
-        if username.lower() == 'q':
-            raise Quit
-        password = getpass('Password: ')
+    username = input('Username: ').strip()
+    password = getpass('Password: ')
 
-        rows = run_cypher_file(session, QUERIES_DIR / 'auth' / 'get-user-login.cypher',
-                               username=username)
-        if rows and verify_password(password, rows[0]['password']):
-            print(f'\nWelcome, {username}!')
+    rows = run_cypher_file(session, QUERIES_DIR / 'auth' / 'get-user-login.cypher',
+                           username=username)
+    if rows and verify_password(password, rows[0]['password']):
+        print(f'\nWelcome, {username}!')
+        return username
+    print('Invalid username or password.')
+    return None
+
+
+def ask(prompt, required=True):
+    while True:
+        value = input(prompt).strip()
+        if value or not required:
+            return value or None
+        print('This field is required.')
+
+
+def ask_new_password():
+    while True:
+        password = getpass('Password: ')
+        if not password:
+            print('Password cannot be empty.')
+        elif password != getpass('Confirm password: '):
+            print("Passwords don't match.")
+        else:
+            return password
+
+def register(session):
+    query_file = QUERIES_DIR / 'auth' / 'create-user.cypher'
+
+    print('Create an account')
+    name = ask('Name: ')
+    username = ask('Username: ')
+    email = ask('Email: ')
+    password = ask_new_password()
+    bio = ask('Bio (optional): ', required=False)
+
+    try:
+        run_cypher_file(session, query_file, name=name, username=username, email=email,
+                        password=hash_password(password, iterations=600_000), bio=bio)
+    except ConstraintError:
+        print('That username is taken.')
+        return None
+
+    print(f'\nAccount created. Welcome, {username}!')
+    return username
+
+
+def quit_start(session):
+    raise Quit
+
+
+START_MENU = [
+    ('Log in', login),
+    ('Register', register),
+    ('Quit', quit_start),
+]
+
+
+def start_menu(session):
+    """Loop on the start menu until someone logs in or registers. Returns the username."""
+    while True:
+        action = pick(START_MENU, 'Welcome')
+        username = action(session)
+        if username:
             return username
-        print('Invalid username or password.\n')
 
 
 # ---------- menu actions ----------
@@ -75,14 +145,7 @@ MENU = [
 
 def main_menu(session, username):
     while True:
-        print(f'\n--- Logged in as {username} ---')
-        for i, (label, _) in enumerate(MENU, start=1):
-            print(f'{i}. {label}')
-        choice = input('> ').strip()
-        if not choice.isdigit() or not 1 <= int(choice) <= len(MENU):
-            print('Pick a number from the menu.')
-            continue
-        _, action = MENU[int(choice) - 1]
+        action = pick(MENU, f'Logged in as {username}')
         action(session, username)
 
 
@@ -91,11 +154,11 @@ def main():
     try:
         with driver.session() as session:
             while True:
-                username = login(session)
+                username = start_menu(session)
                 try:
                     main_menu(session, username)
                 except Logout:
-                    print('Logged out.\n')
+                    print('Logged out.')
     except (Quit, KeyboardInterrupt, EOFError):
         print('\nBye!')
     finally:

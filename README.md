@@ -67,7 +67,11 @@ Rerunning is safe. Users are merged by username (their passwords get regenerated
 ## Using the CLI
 ```python cli.py```
 
-Log in with any seeded user. Every seeded user's password is `password123`, for example:
+You start at a menu with **Log in**, **Register** and **Quit**. Logging out brings you back to it.
+
+**Register** asks for name, username, email, password (entered twice) and an optional bio. It hashes the password and runs `cypher-queries/auth/create-user.cypher` with `$name`, `$username`, `$email`, `$password`, `$bio`. That query is yours to write; until then, Register just says the file is empty. A username that's already taken is rejected by the uniqueness constraint.
+
+Log in with a registered user or any seeded user. Every seeded user's password is `password123`, for example:
 - Username: `User_114985346359714431656`
 - Password: `password123`
 
