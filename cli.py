@@ -127,6 +127,27 @@ def view_profile(session, username):
             print(f'bio: {row.get('bio')}')
 
 
+def edit_profile(session, username):
+    rows = run_cypher_file(session, QUERIES_DIR / 'queries' / 'view-profile.cypher', username=username)
+    if not rows:
+        print('Profile not found.')
+        return
+    current = rows[0]
+
+    print('\nEdit profile (press Enter to keep the current value)')
+    name = input(f"Name [{current.get('name')}]: ").strip() or current.get('name')
+    email = input(f"Email [{current.get('email')}]: ").strip() or current.get('email')
+    bio = input(f"Bio [{current.get('bio') or ''}] (type - to clear): ").strip()
+    if bio == '-':
+        bio = None
+    elif not bio:
+        bio = current.get('bio')
+
+    run_cypher_file(session, QUERIES_DIR / 'queries' / 'edit-profile.cypher',
+                    username=username, name=name, email=email, bio=bio)
+    print('Profile updated.')
+
+
 def logout(session, username):
     raise Logout
 
@@ -138,6 +159,7 @@ def quit_app(session, username):
 MENU = [
     # ('My feature', my_feature),
     ('View Profile', view_profile),
+    ('Edit Profile', edit_profile),
     ('Log out', logout),
     ('Quit', quit_app),
 ]
