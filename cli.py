@@ -148,6 +148,91 @@ def edit_profile(session, username):
     print('Profile updated.')
 
 
+def user_exists(session, username):
+    [row] = run_cypher_file(session, QUERIES_DIR / 'queries' / 'user-exists.cypher',
+                            username=username)
+    return row['exists']
+
+
+def is_following(session, follower, followee):
+    [row] = run_cypher_file(session, QUERIES_DIR / 'queries' / 'is-following.cypher',
+                            follower=follower, followee=followee)
+    return row['following']
+
+
+def follow_user(session, username):
+    followee = ask('Username to follow: ')
+    if followee == username:
+        print('You cannot follow yourself.')
+        return
+    if not user_exists(session, followee):
+        print(f'No user named {followee}.')
+        return
+    if is_following(session, username, followee):
+        print(f'You already follow {followee}.')
+        return
+
+    run_cypher_file(session, QUERIES_DIR / 'queries' / 'follow-user.cypher',
+                    follower=username, followee=followee)
+    print(f'You are now following {followee}.')
+
+
+def unfollow_user(session, username):
+    followee = ask('Username to unfollow: ')
+    if not user_exists(session, followee):
+        print(f'No user named {followee}.')
+        return
+    if not is_following(session, username, followee):
+        print(f'You do not follow {followee}.')
+        return
+
+    run_cypher_file(session, QUERIES_DIR / 'queries' / 'unfollow-user.cypher',
+                    follower=username, followee=followee)
+    print(f'You have unfollowed {followee}.')
+
+
+def print_user_list(rows):
+    if not rows:
+        print('(none)')
+        return
+    for row in rows:
+        print(f"{row['username']} ({row['name']})")
+
+
+def view_following(session, username):
+    rows = run_cypher_file(session, QUERIES_DIR / 'queries' / 'view-following.cypher',
+                           username=username)
+    print(f'\nFollowing ({len(rows)}):')
+    print_user_list(rows)
+
+
+def view_followers(session, username):
+    rows = run_cypher_file(session, QUERIES_DIR / 'queries' / 'view-followers.cypher',
+                           username=username)
+    print(f'\nFollowers ({len(rows)}):')
+    print_user_list(rows)
+
+
+def view_connections(session, username):
+    view_following(session, username)
+    view_followers(session, username)
+
+
+def mutual_connections(session, username):
+    user_a = input(f'First username [{username}]: ').strip() or username
+    user_b = ask('Second username: ')
+
+    for candidate in (user_a, user_b):
+        if not user_exists(session, candidate):
+            print(f'No user named {candidate}.')
+            return
+
+    rows = run_cypher_file(session, QUERIES_DIR / 'queries' / 'mutual-connections.cypher',
+                           user_a=user_a, user_b=user_b)
+    print(f'\nMutual connections of {user_a} and {user_b} ({len(rows)}):')
+    print_user_list(rows)
+
+
 def logout(session, username):
     raise Logout
 
@@ -160,6 +245,10 @@ MENU = [
     # ('My feature', my_feature),
     ('View Profile', view_profile),
     ('Edit Profile', edit_profile),
+    ('Follow a User', follow_user),
+    ('Unfollow a User', unfollow_user),
+    ('View Following/Followers', view_connections),
+    ('Mutual Connections', mutual_connections),
     ('Log out', logout),
     ('Quit', quit_app),
 ]
