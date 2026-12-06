@@ -240,6 +240,64 @@ def logout(session, username):
 def quit_app(session, username):
     raise Quit
 
+def friend_suggestion(session, username):
+    rows = run_cypher_file(session, QUERIES_DIR / 'queries' / 'reccomendation.cypher', username=username)
+    i = 0
+    for row in rows:
+        #print(row['friend_suggestion'], row['mutual_follows'])
+        #print(row['user'])
+        print(row['friend_suggestion'])
+        i+= 1
+    print("total suggestions:", i)
+    
+
+
+def search_users(session, username):
+    term = input("Search for a user: ").strip()
+    if not term:
+        return
+    rows = run_cypher_file(session, QUERIES_DIR / 'queries' / 'search-user.cypher',
+                           username=username, term=term)
+    if not rows:
+        print("No users found.")
+        return
+    for row in rows:
+        print(row['user'])
+
+def view_all(session, username):
+    rows = run_cypher_file(session, QUERIES_DIR / 'queries' / 'view-all-users.cypher', username=username)
+    print("All users: ")
+    for row in rows:
+        print('Username:', row['username'], 'name:', row['name'])
+
+def most_popular(session, username):
+    rows = run_cypher_file(session, QUERIES_DIR / 'queries' / 'most-followers.cypher', username=username)
+    print("Top 10 users: ")
+    for row in rows:
+        print("Username:", row['user'], "Followers: ", row['followers'])
+
+def degree_of_seperation(session, username):
+
+    from_user = input("From username: ").strip()
+    to_user = input("To username: ").strip()
+
+    if (from_user == to_user):
+            print("Please enter two different usernames!")
+            return 
+
+    rows = run_cypher_file(session, QUERIES_DIR / 'queries' / 'seperation.cypher',username_a=from_user, username_b=to_user )
+
+    if not rows:
+        print("No connection found")
+        return
+    
+
+    row = rows[0]
+    print(" -> ".join(row['paths'])) 
+    print("Degrees:", row['degrees'])
+
+    # 
+    
 
 MENU = [
     # ('My feature', my_feature),
@@ -251,6 +309,11 @@ MENU = [
     ('Mutual Connections', mutual_connections),
     ('Log out', logout),
     ('Quit', quit_app),
+    ('View Friend Suggestion', friend_suggestion),
+    ('Search', search_users),
+    ('View all users', view_all),
+    ('Most followed users', most_popular),
+    ('Relationship ', degree_of_seperation)
 ]
 
 
