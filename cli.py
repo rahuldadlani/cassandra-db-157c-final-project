@@ -120,11 +120,11 @@ def view_profile(session, username):
     rows = run_cypher_file(session, QUERIES_DIR / 'queries' / 'view-profile.cypher', username=username) 
     for row in rows:
         print()
-        print(f'name: {row.get('name')}')
-        print(f'username: {row.get('username')}')
-        print(f'email: {row.get('email')}')
+        print(f"name: {row.get('name')}")
+        print(f"username: {row.get('username')}")
+        print(f"email: {row.get('email')}")
         if row.get('bio'):
-            print(f'bio: {row.get('bio')}')
+            print(f"bio: {row.get('bio')}")
 
 
 def edit_profile(session, username):
